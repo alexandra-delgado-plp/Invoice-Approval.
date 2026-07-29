@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LedgerRoute — AP Automation</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.24.7/babel.min.js"></script>
+<style>
+  body { margin: 0; background: #f1f5f9; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useRef, Fragment } = React;
+
+// ---------- Inline icon set (no external icon library needed) ----------
+
+function IconWrap({ children, size = 18, className = "" }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      {children}
+    </svg>
+  );
+}
+const Landmark = (p) => (
+  <IconWrap {...p}>
+    <line x1="3" y1="22" x2="21" y2="22" />
+    <line x1="6" y1="18" x2="6" y2="11" />
+    <line x1="10" y1="18" x2="10" y2="11" />
+    <line x1="14" y1="18" x2="14" y2="11" />
+    <line x1="18" y1="18" x2="18" y2="11" />
+    <polygon points="12 2 21 8 3 8" />
+  </IconWrap>
+);
+const Plus = (p) => (
+  <IconWrap {...p}>
+    <line x1="12" y1="5" x2="12" y2="19" />
+    <line x1="5" y1="12" x2="19" y2="12" />
+  </IconWrap>
+);
+const XIcon = (p) => (
+  <IconWrap {...p}>
+    <line x1="18" y1="6" x2="6" y2="18" />
+    <line x1="6" y1="6" x2="18" y2="18" />
+  </IconWrap>
+);
+const CheckCircle2 = (p) => (
+  <IconWrap {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <polyline points="8.5 12.5 11 15 16 9" />
+  </IconWrap>
+);
+const XCircle = (p) => (
+  <IconWrap {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <line x1="9" y1="9" x2="15" y2="15" />
+    <line x1="15" y1="9" x2="9" y2="15" />
+  </IconWrap>
+);
+const Clock = (p) => (
+  <IconWrap {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <polyline points="12 7 12 12 16 14" />
+  </IconWrap>
+);
+const AlertTriangle = (p) => (
+  <IconWrap {...p}>
+    <path d="M12 3 L22 20 L2 20 Z" />
+    <line x1="12" y1="9" x2="12" y2="14" />
+    <line x1="12" y1="17" x2="12.01" y2="17" />
+  </IconWrap>
+);
+const ChevronRight = (p) => (
+  <IconWrap {...p}>
+    <polyline points="9 6 15 12 9 18" />
+  </IconWrap>
+);
+const TrendingUp = (p) => (
+  <IconWrap {...p}>
+    <polyline points="3 17 9 11 13 15 21 6" />
+    <polyline points="14 6 21 6 21 13" />
+  </IconWrap>
+);
+const Upload = (p) => (
+  <IconWrap {...p}>
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <polyline points="17 8 12 3 7 8" />
+    <line x1="12" y1="3" x2="12" y2="15" />
+  </IconWrap>
+);
+const FileText = (p) => (
+  <IconWrap {...p}>
+    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+    <polyline points="14 2 14 8 20 8" />
+    <line x1="8" y1="13" x2="16" y2="13" />
+    <line x1="8" y1="17" x2="16" y2="17" />
+  </IconWrap>
+);
+
+// ---------- Lightweight inline SVG charts (no external chart library) ----------
+
+function LineChartSimple({ data, xKey, yKey, color = "#334155", height = 240, formatY }) {
+  const w = 600,
+    h = height;
+  const pad = { top: 10, right: 14, bottom: 26, left: 46 };
+  const values = data.map((d) => d[yKey]);
+  const maxV = Math.max(1, ...values);
+  const plotW = w - pad.left - pad.right;
+  const plotH = h - pad.top - pad.bottom;
+  const stepX = data.length > 1 ? plotW / (data.length - 1) : 0;
+  const points = data.map((d, i) => ({
+    x: pad.left + i * stepX,
+    y: pad.top + plotH - (d[yKey] / maxV) * plotH,
+    ...d,
+  }));
+  const pathD = points.map((p, i) => (i === 0 ? "M" : "L") + p.x + " " + p.y).join(" ");
+  const gridLines = [0, 0.25, 0.5, 0.75, 1].map((f) => pad.top + plotH * (1 - f));
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full">
+      {gridLines.map((gy, i) => (
+        <line key={i} x1={pad.left} x2={w - pad.right} y1={gy} y2={gy} stroke="#e2e8f0" strokeWidth="1" />
+      ))}
+      <path d={pathD} fill="none" stroke={color} strokeWidth="2.5" />
+      {points.map((p, i) => (
+        <g key={i}>
+          <circle cx={p.x} cy={p.y} r="4" fill={color}>
+            <title>{`${p[xKey]}: ${formatY ? formatY(p[yKey]) : p[yKey]}`}</title>
+          </circle>
+          <text x={p.x} y={h - 8} fontSize="10" fill="#64748b" textAnchor="middle">
+            {p[xKey]}
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+function BarChartSimple({ data, xKey, yKey, height = 240, colorFn, horizontal = false, formatY }) {
+  const w = 600,
+    h = height;
+  const values = data.map((d) => d[yKey]);
+  const maxV = Math.max(1, ...values);
+
+  if (!horizontal) {
+    const pad = { top: 10, right: 10, bottom: 34, left: 46 };
+    const plotW = w - pad.left - pad.right;
+    const plotH = h - pad.top - pad.bottom;
+    const gap = plotW / data.length;
+    const bw = gap * 0.55;
+    return (
+      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full">
+        {data.map((d, i) => {
+          const barH = (d[yKey] / maxV) * plotH;
+          const x = pad.left + i * gap + (gap - bw) / 2;
+          const y = pad.top + plotH - barH;
+          const color = colorFn ? colorFn(d, i) : "#334155";
+          return (
+            <g key={i}>
+              <rect x={x} y={y} width={bw} height={Math.max(barH, 1)} fill={color} rx="2">
+                <title>{`${d[xKey]}: ${formatY ? formatY(d[yKey]) : d[yKey]}`}</title>
+              </rect>
+              <text x={x + bw / 2} y={h - 14} fontSize="10" fill="#64748b" textAnchor="middle">
+                {d[xKey]}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    );
+  }
+
+  const pad = { top: 6, right: 44, bottom: 6, left: 118 };
+  const plotW = w - pad.left - pad.right;
+  const plotH = h - pad.top - pad.bottom;
+  const gap = plotH / data.length;
+  const bh = Math.min(26, gap * 0.55);
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full">
+      {data.map((d, i) => {
+        const barW = (d[yKey] / maxV) * plotW;
+        const y = pad.top + i * gap + (gap - bh) / 2;
+        const color = colorFn ? colorFn(d, i) : "#334155";
+        const label = String(d[xKey]).length > 17 ? String(d[xKey]).slice(0, 16) + "…" : d[xKey];
+        return (
+          <g key={i}>
+            <rect x={pad.left} y={y} width={Math.max(barW, 1)} height={bh} fill={color} rx="2">
+              <title>{`${d[xKey]}: ${formatY ? formatY(d[yKey]) : d[yKey]}`}</title>
+            </rect>
+            <text x={pad.left - 8} y={y + bh / 2 + 3} fontSize="10" fill="#334155" textAnchor="end">
+              {label}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function StatusMixBar({ data }) {
+  const total = data.reduce((s, d) => s + d.value, 0) || 1;
+  return (
+    <div>
+      <div className="w-full h-8 rounded-sm overflow-hidden flex border border-slate-200">
+        {data.map(
+          (d, i) =>
+            d.value > 0 && (
+              <div
+                key={i}
+                style={{ width: (d.value / total) * 100 + "%", backgroundColor: d.color }}
+                title={`${d.name}: ${d.value}`}
+              />
+            )
+        )}
+      </div>
+      <div className="flex gap-4 mt-3 flex-wrap">
+        {data.map((d, i) => (
+          <div key={i} className="flex items-center gap-1.5 text-xs text-slate-600">
+            <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: d.color }} />
+            {d.name} ({d.value})
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const COLORS = {
+  amber: "#d97706",
+  emerald: "#059669",
+  red: "#dc2626",
+  slate: "#334155",
+  slateLight: "#94a3b8",
+};
+
+// ---------- Domain helpers ----------
+
+const PAYMENT_TYPES = ["Events", "Attractions", "General Expenses"];
+
+const EVENT_STATUS_OPTIONS = ["Upcoming", "Live/Ongoing", "Ended", "Postponed", "Cancelled"];
+
+const CURRENCIES = ["USD", "PHP", "AED", "SAR", "QAR", "OMR", "EUR", "GBP", "JPY", "AUD", "SGD"];
+
+const ROLE_ORDER = ["Dept Manager", "Finance Director", "Controller", "CFO"];
+
+const ROLE_APPROVERS = {
+  "Dept Manager": "J. Alvarez",
+  "Finance Director": "R. Chen",
+  Controller: "T. Nakamura",
+  CFO: "M. Okafor",
+};
+
+function buildChainRoles() {
+  return ROLE_ORDER.slice();
+}
+
+function makeChain() {
+  return buildChainRoles().map((role) => ({
+    role,
+    approver: ROLE_APPROVERS[role],
+    status: "pending",
+    date: null,
+    comment: null,
+  }));
+}
+
+const VENDOR_POOL = [
+  "Pinnacle Hardware Co.",
+  "Silverline Insurance Group",
+  "Cascade Software Labs",
+  "Union Print & Design",
+  "Crestview Catering",
+  "Ashford Legal Partners",
+  "Blue Ridge Analytics",
+  "Marlow Staffing Solutions",
+  "Meridian Office Supplies",
+  "Apex Logistics Inc.",
+  "Harbor Facilities Mgmt",
+  "Quantum IT Solutions",
+];
+
+const REJECT_REASONS = ["Missing PO reference", "Duplicate invoice", "Amount mismatch with PO", "Incorrect GL coding"];
+
+function randomFrom(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+function randomAmount() {
+  const roll = Math.random();
+  if (roll < 0.4) return Math.round(Math.random() * 900 + 100);
+  if (roll < 0.78) return Math.round(Math.random() * 9000 + 1000);
+  return Math.round(Math.random() * 40000 + 10000);
+}
+function daysFromNow(n) {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  d.setHours(12, 0, 0, 0);
+  return d;
+}
+function monthOffsetDate(monthsAgo, dayOfMonth) {
+  const d = new Date();
+  d.setDate(1);
+  d.setMonth(d.getMonth() - monthsAgo);
+  d.setDate(dayOfMonth);
+  d.setHours(12, 0, 0, 0);
+  return d;
+}
+function formatCurrency(n, currency = "USD") {
+  try {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency: currency || "USD" }).format(n || 0);
+  } catch (e) {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n || 0);
+  }
+}
+function formatDate(d) {
+  if (!d) return "—";
+  return new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+function normalizeUrl(url) {
+  if (!url) return "";
+  const trimmed = url.trim();
+  if (!trimmed) return "";
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+function formatFileSize(bytes) {
+  if (!bytes) return "0 KB";
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(1)} KB`;
+  return `${(kb / 1024).toFixed(1)} MB`;
+}
+
+function generateHistoricalInvoices(startId) {
+  const list = [];
+  let id = startId;
+  for (let m = 5; m >= 1; m--) {
+    const count = 3 + Math.floor(Math.random() * 2);
+    for (let k = 0; k < count; k++) {
+      const amount = randomAmount();
+      const vendor = randomFrom(VENDOR_POOL);
+      const paymentType = randomFrom(PAYMENT_TYPES);
+      const day = 3 + Math.floor(Math.random() * 24);
+      const invoiceDate = monthOffsetDate(m, day);
+      const dueDate = new Date(invoiceDate);
+      dueDate.setDate(dueDate.getDate() + 21);
+      const chain = makeChain();
+      const isRejected = Math.random() < 0.18;
+      let status, currentStep, completedDate;
+
+      if (isRejected) {
+        const rejectIdx = Math.floor(Math.random() * chain.length);
+        for (let s = 0; s < rejectIdx; s++) {
+          chain[s] = { ...chain[s], status: "approved", date: new Date(invoiceDate.getTime() + (s + 1) * 2 * 86400000) };
+        }
+        chain[rejectIdx] = {
+          ...chain[rejectIdx],
+          status: "rejected",
+          date: new Date(invoiceDate.getTime() + (rejectIdx + 1) * 2 * 86400000),
+          comment: randomFrom(REJECT_REASONS),
+        };
+        status = "rejected";
+        currentStep = rejectIdx;
+        completedDate = null;
+      } else {
+        for (let s = 0; s < chain.length; s++) {
+          chain[s] = { ...chain[s], status: "approved", date: new Date(invoiceDate.getTime() + (s + 1) * 2 * 86400000) };
+        }
+        status = "approved";
+        currentStep = chain.length - 1;
+        completedDate = chain[chain.length - 1].date;
+      }
+
+      list.push({
+        id: id++,
+        vendor,
+        invoiceNumber: `INV-${900 + id}`,
+        poNumber: `PO-${7000 + id}`,
+        paymentType,
+        amount,
+        currency: "USD",
+        invoiceDate,
+        dueDate,
+        chain,
+        currentStep,
+        status,
+        completedDate,
+      });
+    }
+  }
+  return list;
+}
+
+function seedInvoices() {
+  const mk = (o) => ({
+    id: o.id,
+    vendor: o.vendor,
+    invoiceNumber: o.invoiceNumber,
+    poNumber: o.poNumber || "",
+    paymentType: o.paymentType,
+    amount: o.amount,
+    currency: "USD",
+    invoiceDate: o.invoiceDate,
+    dueDate: o.dueDate,
+    chain: makeChain(),
+    currentStep: 0,
+    status: "pending",
+    completedDate: null,
+  });
+
+  const list = [];
+
+  let inv = mk({ id: 1, vendor: "Meridian Office Supplies", invoiceNumber: "INV-1042", paymentType: "General Expenses", amount: 450, invoiceDate: daysFromNow(-10), dueDate: daysFromNow(5) });
+  inv.chain[0] = { ...inv.chain[0], status: "approved", date: daysFromNow(-6) };
+  inv.chain[1] = { ...inv.chain[1], status: "approved", date: daysFromNow(-4) };
+  inv.chain[2] = { ...inv.chain[2], status: "approved", date: daysFromNow(-3) };
+  inv.chain[3] = { ...inv.chain[3], status: "approved", date: daysFromNow(-2) };
+  inv.currentStep = 3;
+  inv.status = "approved";
+  inv.completedDate = daysFromNow(-2);
+  list.push(inv);
+
+  inv = mk({ id: 2, vendor: "Apex Logistics Inc.", invoiceNumber: "INV-1043", poNumber: "PO-7781", paymentType: "Attractions", amount: 3200, invoiceDate: daysFromNow(-2), dueDate: daysFromNow(10) });
+  list.push(inv);
+
+  inv = mk({ id: 3, vendor: "Sterling Legal Group", invoiceNumber: "INV-1044", poNumber: "PO-7790", paymentType: "General Expenses", amount: 18500, invoiceDate: daysFromNow(-12), dueDate: daysFromNow(-3) });
+  inv.chain[0] = { ...inv.chain[0], status: "approved", date: daysFromNow(-5) };
+  inv.currentStep = 1;
+  list.push(inv);
+
+  inv = mk({ id: 4, vendor: "BrightWave Marketing", invoiceNumber: "INV-1045", paymentType: "Events", amount: 875, invoiceDate: daysFromNow(-1), dueDate: daysFromNow(2) });
+  list.push(inv);
+
+  inv = mk({ id: 5, vendor: "Continental Freight Co.", invoiceNumber: "INV-1046", poNumber: "PO-7802", paymentType: "Attractions", amount: 27300, invoiceDate: daysFromNow(-15), dueDate: daysFromNow(-1) });
+  inv.chain[0] = { ...inv.chain[0], status: "approved", date: daysFromNow(-8) };
+  inv.chain[1] = { ...inv.chain[1], status: "approved", date: daysFromNow(-3) };
+  inv.currentStep = 2;
+  list.push(inv);
+
+  inv = mk({ id: 6, vendor: "Quantum IT Solutions", invoiceNumber: "INV-1047", paymentType: "General Expenses", amount: 6400, invoiceDate: daysFromNow(-7), dueDate: daysFromNow(14) });
+  inv.chain[0] = { ...inv.chain[0], status: "approved", date: daysFromNow(-6) };
+  inv.chain[1] = { ...inv.chain[1], status: "rejected", date: daysFromNow(-2), comment: "Missing PO reference" };
+  inv.currentStep = 1;
+  inv.status = "rejected";
+  list.push(inv);
+
+  inv = mk({ id: 7, vendor: "Harbor Facilities Mgmt", invoiceNumber: "INV-1048", poNumber: "PO-7750", paymentType: "Attractions", amount: 1200, invoiceDate: daysFromNow(-20), dueDate: daysFromNow(20) });
+  inv.chain[0] = { ...inv.chain[0], status: "approved", date: daysFromNow(-6) };
+  inv.chain[1] = { ...inv.chain[1], status: "approved", date: daysFromNow(-4) };
+  inv.chain[2] = { ...inv.chain[2], status: "approved", date: daysFromNow(-3) };
+  inv.chain[3] = { ...inv.chain[3], status: "approved", date: daysFromNow(-2) };
+  inv.currentStep = 3;
+  inv.status = "approved";
+  inv.completedDate = daysFromNow(-2);
+  list.push(inv);
+
+  inv = mk({ id: 8, vendor: "Nova Consulting Partners", invoiceNumber: "INV-1049", poNumber: "PO-7815", paymentType: "Events", amount: 42000, invoiceDate: daysFromNow(0), dueDate: daysFromNow(7) });
+  list.push(inv);
+
+  return [...list, ...generateHistoricalInvoices(100)];
+}
+
+// ---------- Small presentational pieces ----------
+
+function StampBadge({ status }) {
+  const styles = {
+    pending: "text-amber-700 border-amber-600 bg-amber-50",
+    approved: "text-emerald-700 border-emerald-600 bg-emerald-50",
+    rejected: "text-red-700 border-red-600 bg-red-50",
+  };
+  const labels = { pending: "Pending", approved: "Approved", rejected: "Rejected" };
+  return (
+    <span className={`inline-block -rotate-3 border-2 ${styles[status]} px-2 py-0.5 text-xs font-bold uppercase tracking-wider rounded-sm select-none`}>
+      {labels[status]}
+    </span>
+  );
+}
+
+function StatCard({ label, value, sub, accent, icon: Icon }) {
+  return (
+    <div className={`bg-white border-l-4 ${accent} border-t border-r border-b border-slate-200 rounded-sm shadow-sm p-4`}>
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+        {Icon && <Icon size={16} className="text-slate-400" />}
+      </div>
+      <p className="mt-2 text-2xl font-serif font-bold text-slate-900">{value}</p>
+      {sub && <p className="mt-1 text-xs text-slate-500">{sub}</p>}
+    </div>
+  );
+}
+
+function LiveClock() {
+  const [time, setTime] = useState(new Date());
+  useEffect(() => {
+    const t = setInterval(() => setTime(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return <span className="font-mono text-xs text-slate-400">{time.toLocaleTimeString("en-US")}</span>;
+}
+
+function Toast({ message }) {
+  if (!message) return null;
+  return (
+    <div className="fixed bottom-6 right-6 bg-slate-900 text-white text-sm font-semibold px-4 py-3 rounded-sm shadow-lg z-50 flex items-center gap-2">
+      <CheckCircle2 size={16} className="text-emerald-400" />
+      {message}
+    </div>
+  );
+}
+
+function DocumentPreviewModal({ doc, onClose }) {
+  if (!doc) return null;
+  const isImage = doc.type && doc.type.startsWith("image/");
+  const isPdf = doc.type === "application/pdf";
+
+  return (
+    <div className="fixed inset-0 bg-slate-900/70 flex items-center justify-center p-4 z-50" onClick={onClose}>
+      <div className="bg-white rounded-sm shadow-xl max-w-2xl w-full flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+          <p className="text-sm font-semibold text-slate-800 truncate">{doc.name}</p>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 flex-shrink-0 ml-3">
+            <XIcon size={18} />
+          </button>
+        </div>
+        <div className="p-4 bg-slate-50 flex items-center justify-center">
+          {isImage && doc.dataUrl ? (
+            <img src={doc.dataUrl} alt={doc.name} className="max-w-full max-h-96 object-contain" />
+          ) : isPdf && doc.dataUrl ? (
+            <iframe src={doc.dataUrl} title={doc.name} className="w-full h-96 border-0 bg-white" />
+          ) : (
+            <div className="text-center py-8">
+              <FileText size={32} className="text-slate-400 mx-auto mb-2" />
+              <p className="text-sm text-slate-600 mb-1">
+                {doc.dataUrl ? "Preview isn't available for this file type." : "This document has no preview data."}
+              </p>
+              <p className="text-xs text-slate-400 mb-3">
+                {formatFileSize(doc.size)} · {doc.type || "unknown type"}
+              </p>
+              {doc.dataUrl && (
+                <a href={doc.dataUrl} download={doc.name} className="text-sm text-blue-600 underline hover:text-blue-800">
+                  Download {doc.name}
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PipelineCard({ invoice, onClick, now }) {
+  const isOverdue = invoice.status === "pending" && invoice.dueDate < now;
+  return (
+    <div onClick={onClick} className="bg-white border border-slate-200 rounded-sm shadow-sm p-3 mb-2 cursor-pointer hover:border-slate-400">
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-mono text-slate-500">{invoice.invoiceNumber}</p>
+        {isOverdue && <AlertTriangle size={13} className="text-red-600" />}
+      </div>
+      <p className="text-sm font-semibold text-slate-800 mt-1 leading-snug">{invoice.vendor}</p>
+      <p className="text-xs text-slate-500">{invoice.paymentType}</p>
+      <div className="flex items-center justify-between mt-2">
+        <p className="font-mono text-sm font-bold text-slate-900">{formatCurrency(invoice.amount, invoice.currency)}</p>
+        <p className={`text-xs ${isOverdue ? "text-red-700 font-semibold" : "text-slate-400"}`}>{formatDate(invoice.dueDate)}</p>
+      </div>
+    </div>
+  );
+}
+
+function InvoiceDetailModal({ invoice, onClose, onApprove, onReject }) {
+  const [showRejectBox, setShowRejectBox] = useState(false);
+  const [reason, setReason] = useState("");
+  const [previewDoc, setPreviewDoc] = useState(null);
+  if (!invoice) return null;
+  const now = new Date();
+  const isOverdue = invoice.status === "pending" && invoice.dueDate < now;
+  const isAttraction = invoice.paymentType === "Attractions";
+  const isGeneralExpense = invoice.paymentType === "General Expenses";
+  const showEventFields = !isGeneralExpense;
+  const showStatusField = invoice.paymentType === "Events";
+  const nameLabel = isAttraction ? "Attraction" : "Event Name";
+  const linkLabel = isAttraction ? "Link" : "Event Link";
+
+  return (
+    <Fragment>
+      <div className="fixed inset-0 bg-slate-900/50 overflow-y-auto py-8 px-4 z-50" onClick={onClose}>
+        <div className="bg-white rounded-sm shadow-xl max-w-2xl w-full mx-auto" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+          <div>
+            <p className="text-xs uppercase tracking-wide text-slate-500">Invoice</p>
+            <h2 className="font-serif text-xl font-bold text-slate-900">{invoice.invoiceNumber}</h2>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-700">
+            <XIcon size={20} />
+          </button>
+        </div>
+
+        <div className="px-6 py-5 grid grid-cols-2 gap-4 border-b border-slate-100">
+          <div>
+            <p className="text-xs text-slate-500">Vendor</p>
+            <p className="font-semibold text-slate-800">{invoice.vendor}</p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">Payment Type</p>
+            <p className="font-semibold text-slate-800">{invoice.paymentType}</p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">PO Number</p>
+            <p className="font-mono text-slate-800">{invoice.poNumber || "—"}</p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">Amount</p>
+            <p className="font-mono text-lg font-bold text-slate-900">{formatCurrency(invoice.amount, invoice.currency)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">Invoice Date</p>
+            <p className="text-slate-800">{formatDate(invoice.invoiceDate)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">Due Date</p>
+            <p className={`text-slate-800 ${isOverdue ? "text-red-700 font-semibold" : ""}`}>
+              {formatDate(invoice.dueDate)}
+              {isOverdue && " (Overdue)"}
+            </p>
+          </div>
+          {showEventFields && (
+            <Fragment>
+              <div>
+                <p className="text-xs text-slate-500">{nameLabel}</p>
+                <p className="font-semibold text-slate-800">{invoice.eventName || "—"}</p>
+              </div>
+              <div className={showStatusField ? "" : "col-span-2"}>
+                <p className="text-xs text-slate-500">{linkLabel}</p>
+                {invoice.eventLink ? (
+                  <a href={invoice.eventLink} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 underline break-all hover:text-blue-800">
+                    {invoice.eventLink}
+                  </a>
+                ) : (
+                  <p className="text-slate-400 text-sm">—</p>
+                )}
+              </div>
+              {showStatusField && (
+                <div>
+                  <p className="text-xs text-slate-500">Status</p>
+                  <p className="font-semibold text-slate-800">{invoice.eventStatus || "—"}</p>
+                </div>
+              )}
+            </Fragment>
+          )}
+        </div>
+
+        {isGeneralExpense && invoice.description && (
+          <div className="px-6 py-4 border-b border-slate-100">
+            <p className="text-xs text-slate-500 mb-1">Description</p>
+            <p className="text-sm text-slate-700 whitespace-pre-wrap">{invoice.description}</p>
+          </div>
+        )}
+
+        {invoice.documents && invoice.documents.length > 0 && (
+          <div className="px-6 py-4 border-b border-slate-100">
+            <p className="text-xs text-slate-500 mb-2">Documents</p>
+            <div className="space-y-1.5">
+              {invoice.documents.map((doc, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setPreviewDoc(doc)}
+                  className="w-full flex items-center gap-2 text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-sm px-3 py-2 hover:border-slate-400 hover:bg-white text-left"
+                >
+                  <FileText size={15} className="text-slate-400 flex-shrink-0" />
+                  <span className="truncate">{doc.name}</span>
+                  <span className="text-xs text-slate-400 ml-auto flex-shrink-0">{formatFileSize(doc.size)}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="px-6 py-5">
+          <div className="flex items-center justify-between mb-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Routing Slip</p>
+            <StampBadge status={invoice.status} />
+          </div>
+          <div>
+            {invoice.chain.map((step, idx) => {
+              const isCurrent = invoice.status === "pending" && idx === invoice.currentStep;
+              const isDone = step.status === "approved";
+              const isRejected = step.status === "rejected";
+              return (
+                <div key={idx} className="flex gap-3">
+                  <div className="flex flex-col items-center">
+                    <div
+                      className={`w-8 h-8 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
+                        isDone
+                          ? "bg-emerald-600 border-emerald-600 text-white"
+                          : isRejected
+                          ? "bg-red-600 border-red-600 text-white"
+                          : isCurrent
+                          ? "border-amber-500 text-amber-600 bg-amber-50"
+                          : "border-slate-300 text-slate-400"
+                      }`}
+                    >
+                      {isDone ? <CheckCircle2 size={16} /> : isRejected ? <XCircle size={16} /> : <span className="text-xs font-bold">{idx + 1}</span>}
+                    </div>
+                    {idx < invoice.chain.length - 1 && <div className="w-0.5 flex-1 bg-slate-200" />}
+                  </div>
+                  <div className="pb-6 flex-1">
+                    <p className="font-semibold text-slate-800 text-sm">{step.role}</p>
+                    <p className="text-xs text-slate-500">{step.approver}</p>
+                    {step.status !== "pending" && (
+                      <p className="text-xs text-slate-500 mt-1">
+                        {step.status === "approved" ? "Approved" : "Rejected"} · {formatDate(step.date)}
+                      </p>
+                    )}
+                    {step.comment && <p className="text-xs text-red-600 mt-1 italic">"{step.comment}"</p>}
+                    {isCurrent && !showRejectBox && (
+                      <div className="flex gap-2 mt-2">
+                        <button onClick={() => onApprove(invoice.id)} className="px-3 py-1.5 bg-emerald-600 text-white text-xs font-semibold rounded-sm hover:bg-emerald-700">
+                          Approve
+                        </button>
+                        <button onClick={() => setShowRejectBox(true)} className="px-3 py-1.5 bg-white border border-red-600 text-red-600 text-xs font-semibold rounded-sm hover:bg-red-50">
+                          Reject
+                        </button>
+                      </div>
+                    )}
+                    {isCurrent && showRejectBox && (
+                      <div className="mt-2 space-y-2">
+                        <textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for rejection" className="w-full text-xs border border-slate-300 rounded-sm p-2" rows={2} />
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => {
+                              onReject(invoice.id, reason);
+                              setShowRejectBox(false);
+                              setReason("");
+                            }}
+                            className="px-3 py-1.5 bg-red-600 text-white text-xs font-semibold rounded-sm hover:bg-red-700"
+                          >
+                            Confirm Reject
+                          </button>
+                          <button onClick={() => setShowRejectBox(false)} className="px-3 py-1.5 text-slate-600 text-xs">
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+    <DocumentPreviewModal doc={previewDoc} onClose={() => setPreviewDoc(null)} />
+    </Fragment>
+  );
+}
+
+function AddInvoiceModal({ onClose, onSubmit }) {
+  const [vendor, setVendor] = useState("");
+  const [invoiceNumber, setInvoiceNumber] = useState("");
+  const [paymentType, setPaymentType] = useState("Events");
+  const [amount, setAmount] = useState("");
+  const [currency, setCurrency] = useState("USD");
+  const [invoiceDate, setInvoiceDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [eventName, setEventName] = useState("");
+  const [eventLink, setEventLink] = useState("");
+  const [eventStatus, setEventStatus] = useState(EVENT_STATUS_OPTIONS[0]);
+  const [description, setDescription] = useState("");
+  const [documents, setDocuments] = useState([]);
+  const [previewDoc, setPreviewDoc] = useState(null);
+
+  const amountNum = parseFloat(amount) || 0;
+  const chainPreview = buildChainRoles();
+  const canSubmit = vendor.trim() && amountNum > 0;
+  const isAttraction = paymentType === "Attractions";
+  const isGeneralExpense = paymentType === "General Expenses";
+  const showEventFields = !isGeneralExpense;
+  const showStatusField = paymentType === "Events";
+  const nameLabel = isAttraction ? "Attraction" : "Event Name";
+  const linkLabel = isAttraction ? "Link" : "Event Link";
+
+  function handleFilesSelected(e) {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    files.forEach((f) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        setDocuments((prev) => [...prev, { name: f.name, size: f.size, type: f.type, dataUrl: reader.result }]);
+      };
+      reader.readAsDataURL(f);
+    });
+  }
+
+  function removeDocument(idx) {
+    setDocuments((prev) => prev.filter((_, i) => i !== idx));
+  }
+
+  return (
+    <Fragment>
+      <div className="fixed inset-0 bg-slate-900/50 overflow-y-auto py-8 px-4 z-50" onClick={onClose}>
+        <div className="bg-white rounded-sm shadow-xl max-w-lg w-full mx-auto" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+          <h2 className="font-serif text-xl font-bold text-slate-900">New Invoice</h2>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-700">
+            <XIcon size={20} />
+          </button>
+        </div>
+        <div className="px-6 py-5 space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <label className="block text-sm">
+              <span className="text-xs font-semibold text-slate-600">Vendor</span>
+              <input value={vendor} onChange={(e) => setVendor(e.target.value)} className="mt-1 w-full border border-slate-300 rounded-sm px-3 py-2 text-sm" placeholder="Vendor name" />
+            </label>
+            <label className="block text-sm">
+              <span className="text-xs font-semibold text-slate-600">Invoice Number</span>
+              <input value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} className="mt-1 w-full border border-slate-300 rounded-sm px-3 py-2 text-sm font-mono" placeholder="auto-generated if blank" />
+            </label>
+            <label className="block text-sm">
+              <span className="text-xs font-semibold text-slate-600">Payment Type</span>
+              <select value={paymentType} onChange={(e) => setPaymentType(e.target.value)} className="mt-1 w-full border border-slate-300 rounded-sm px-3 py-2 text-sm bg-white">
+                {PAYMENT_TYPES.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="text-xs font-semibold text-slate-600">Amount</span>
+              <div className="mt-1 flex gap-2">
+                <select value={currency} onChange={(e) => setCurrency(e.target.value)} className="border border-slate-300 rounded-sm px-2 py-2 text-sm bg-white font-mono">
+                  {CURRENCIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+                <input value={amount} onChange={(e) => setAmount(e.target.value)} type="number" min="0" step="0.01" className="w-full border border-slate-300 rounded-sm px-3 py-2 text-sm font-mono" placeholder="0.00" />
+              </div>
+            </label>
+            <label className="block text-sm">
+              <span className="text-xs font-semibold text-slate-600">Invoice Date</span>
+              <input value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} type="date" className="mt-1 w-full border border-slate-300 rounded-sm px-3 py-2 text-sm" />
+            </label>
+            {showEventFields && (
+              <Fragment>
+                <label className="block text-sm col-span-2">
+                  <span className="text-xs font-semibold text-slate-600">{nameLabel} (optional)</span>
+                  <input value={eventName} onChange={(e) => setEventName(e.target.value)} className="mt-1 w-full border border-slate-300 rounded-sm px-3 py-2 text-sm" placeholder={isAttraction ? "e.g. Skyline Ferris Wheel" : "e.g. Summer Night Market"} />
+                </label>
+                <label className={`block text-sm ${showStatusField ? "" : "col-span-2"}`}>
+                  <span className="text-xs font-semibold text-slate-600">{linkLabel} (optional)</span>
+                  <input value={eventLink} onChange={(e) => setEventLink(e.target.value)} type="url" className="mt-1 w-full border border-slate-300 rounded-sm px-3 py-2 text-sm" placeholder="https://example.com" />
+                </label>
+                {showStatusField && (
+                  <label className="block text-sm">
+                    <span className="text-xs font-semibold text-slate-600">Status</span>
+                    <select value={eventStatus} onChange={(e) => setEventStatus(e.target.value)} className="mt-1 w-full border border-slate-300 rounded-sm px-3 py-2 text-sm bg-white">
+                      {EVENT_STATUS_OPTIONS.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </Fragment>
+            )}
+          </div>
+          {isGeneralExpense && (
+            <label className="block text-sm">
+              <span className="text-xs font-semibold text-slate-600">Description (optional)</span>
+              <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className="mt-1 w-full border border-slate-300 rounded-sm px-3 py-2 text-sm" placeholder="What this invoice covers" />
+            </label>
+          )}
+          <div>
+            <span className="text-xs font-semibold text-slate-600">Documents (optional)</span>
+            <label className="mt-1 flex flex-col items-center justify-center gap-1 border-2 border-dashed border-slate-300 rounded-sm px-4 py-5 text-center cursor-pointer hover:border-slate-400 hover:bg-slate-50">
+              <Upload size={18} className="text-slate-400" />
+              <span className="text-xs text-slate-600 font-semibold">Click to upload files</span>
+              <span className="text-xs text-slate-400">PDF, images, or other invoice documents</span>
+              <input type="file" multiple onChange={handleFilesSelected} className="hidden" />
+            </label>
+            {documents.length > 0 && (
+              <div className="mt-2 space-y-1.5">
+                {documents.map((doc, idx) => (
+                  <div key={idx} className="flex items-center gap-2 text-sm bg-slate-50 border border-slate-200 rounded-sm px-3 py-2">
+                    <button type="button" onClick={() => setPreviewDoc(doc)} className="flex items-center gap-2 flex-1 min-w-0 text-left">
+                      <FileText size={15} className="text-slate-400 flex-shrink-0" />
+                      <span className="truncate text-slate-700 hover:underline">{doc.name}</span>
+                    </button>
+                    <span className="text-xs text-slate-400 flex-shrink-0">{formatFileSize(doc.size)}</span>
+                    <button type="button" onClick={() => removeDocument(idx)} className="text-slate-400 hover:text-red-600 flex-shrink-0">
+                      <XIcon size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="bg-slate-50 border border-slate-200 rounded-sm p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Routing Preview</p>
+            <div className="flex items-center gap-2 flex-wrap">
+              {chainPreview.map((role, idx) => (
+                <Fragment key={role}>
+                  <span className="text-xs font-semibold bg-white border border-slate-300 rounded-sm px-2 py-1">{role}</span>
+                  {idx < chainPreview.length - 1 && <ChevronRight size={14} className="text-slate-400" />}
+                </Fragment>
+              ))}
+            </div>
+            <p className="text-xs text-slate-500 mt-2">Every invoice routes through all four approvers, in order.</p>
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 border-t border-slate-200 px-6 py-4">
+          <button onClick={onClose} className="px-4 py-2 text-sm font-semibold text-slate-600">
+            Cancel
+          </button>
+          <button
+            disabled={!canSubmit}
+            onClick={() =>
+              onSubmit({
+                vendor,
+                invoiceNumber,
+                paymentType,
+                amount: amountNum,
+                currency,
+                invoiceDate,
+                eventName: showEventFields ? eventName : "",
+                eventLink: showEventFields ? eventLink : "",
+                eventStatus: showStatusField ? eventStatus : "",
+                description,
+                documents,
+              })
+            }
+            className="px-4 py-2 bg-slate-900 text-white text-sm font-semibold rounded-sm disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-800"
+          >
+            Submit Invoice
+          </button>
+        </div>
+      </div>
+    </div>
+    <DocumentPreviewModal doc={previewDoc} onClose={() => setPreviewDoc(null)} />
+    </Fragment>
+  );
+}
+
+// ---------- Main app ----------
+
+function App() {
+  const [invoices, setInvoices] = useState(() => seedInvoices());
+  const [tab, setTab] = useState("dashboard");
+  const [filter, setFilter] = useState("all");
+  const [selectedId, setSelectedId] = useState(null);
+  const [showAdd, setShowAdd] = useState(false);
+  const [toast, setToast] = useState("");
+  const [activityLog, setActivityLog] = useState([]);
+  const nextId = useRef(1000);
+  const invoicesRef = useRef(invoices);
+
+  useEffect(() => {
+    invoicesRef.current = invoices;
+  }, [invoices]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(""), 2500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const selected = invoices.find((i) => i.id === selectedId) || null;
+
+  function logActivity(message, type) {
+    setActivityLog((prev) => [{ id: Date.now() + Math.random(), timestamp: new Date(), message, type }, ...prev].slice(0, 30));
+  }
+
+  function approveStep(id, opts = {}) {
+    const inv = invoicesRef.current.find((i) => i.id === id);
+    if (!inv || inv.status !== "pending") return;
+    const isLast = inv.currentStep === inv.chain.length - 1;
+    const approverName = inv.chain[inv.currentStep].approver;
+
+    setInvoices((prev) =>
+      prev.map((x) => {
+        if (x.id !== id) return x;
+        const chain = x.chain.map((s, idx) => (idx === x.currentStep ? { ...s, status: "approved", date: new Date() } : s));
+        return {
+          ...x,
+          chain,
+          currentStep: isLast ? x.currentStep : x.currentStep + 1,
+          status: isLast ? "approved" : "pending",
+          completedDate: isLast ? new Date() : x.completedDate,
+        };
+      })
+    );
+
+    logActivity(
+      isLast
+        ? `${inv.invoiceNumber} fully approved by ${approverName} — ${formatCurrency(inv.amount, inv.currency)}`
+        : `${inv.invoiceNumber} approved by ${approverName} — routed to ${inv.chain[inv.currentStep + 1].role}`,
+      "approved"
+    );
+    if (!opts.silent) setToast("Approved and routed to next step");
+  }
+
+  function rejectStep(id, reason, opts = {}) {
+    const inv = invoicesRef.current.find((i) => i.id === id);
+    if (!inv || inv.status !== "pending") return;
+    const approverName = inv.chain[inv.currentStep].approver;
+    const finalReason = (reason || "").trim() || "No reason provided";
+
+    setInvoices((prev) =>
+      prev.map((x) =>
+        x.id === id
+          ? {
+              ...x,
+              chain: x.chain.map((s, idx) => (idx === x.currentStep ? { ...s, status: "rejected", date: new Date(), comment: finalReason } : s)),
+              status: "rejected",
+            }
+          : x
+      )
+    );
+
+    logActivity(`${inv.invoiceNumber} rejected by ${approverName} — "${finalReason}"`, "rejected");
+    if (!opts.silent) setToast("Invoice rejected");
+  }
+
+  function createInvoice(data, opts = {}) {
+    const id = nextId.current++;
+    const invoiceNum = (data.invoiceNumber || "").trim() || `INV-${id}`;
+    const invoiceDateObj = new Date(data.invoiceDate);
+    let dueDateObj;
+    if (data.dueDate) {
+      dueDateObj = new Date(data.dueDate);
+    } else {
+      dueDateObj = new Date(invoiceDateObj);
+      dueDateObj.setDate(dueDateObj.getDate() + 30);
+    }
+    const newInv = {
+      id,
+      vendor: data.vendor,
+      invoiceNumber: invoiceNum,
+      poNumber: data.poNumber || "",
+      paymentType: data.paymentType,
+      amount: data.amount,
+      currency: data.currency || "USD",
+      invoiceDate: invoiceDateObj,
+      dueDate: dueDateObj,
+      eventName: data.eventName || "",
+      eventLink: normalizeUrl(data.eventLink),
+      eventStatus: data.eventStatus || "",
+      description: data.description || "",
+      documents: data.documents || [],
+      chain: makeChain(),
+      currentStep: 0,
+      status: "pending",
+      completedDate: null,
+    };
+    setInvoices((prev) => [newInv, ...prev]);
+    logActivity(`New invoice submitted — ${data.vendor} · ${formatCurrency(data.amount, data.currency)}`, "submit");
+    if (!opts.silent) setToast("Invoice submitted for approval");
+    return newInv;
+  }
+
+  function addInvoice(data) {
+    createInvoice(data);
+    setShowAdd(false);
+  }
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      const current = invoicesRef.current;
+      const pendingNow = current.filter((i) => i.status === "pending");
+
+      if (pendingNow.length > 0 && Math.random() < 0.7) {
+        const target = randomFrom(pendingNow);
+        if (Math.random() < 0.82) {
+          approveStep(target.id, { silent: true });
+        } else {
+          rejectStep(target.id, randomFrom(REJECT_REASONS), { silent: true });
+        }
+      } else {
+        const amount = randomAmount();
+        const dueDate = new Date();
+        dueDate.setDate(dueDate.getDate() + 14 + Math.floor(Math.random() * 14));
+        createInvoice(
+          {
+            vendor: randomFrom(VENDOR_POOL),
+            invoiceNumber: "",
+            poNumber: `PO-${8000 + Math.floor(Math.random() * 900)}`,
+            paymentType: randomFrom(PAYMENT_TYPES),
+            amount,
+            invoiceDate: new Date().toISOString().slice(0, 10),
+            dueDate: dueDate.toISOString().slice(0, 10),
+          },
+          { silent: true }
+        );
+      }
+    }, 6000);
+    return () => clearInterval(t);
+  }, []);
+
+  const now = new Date();
+  const pending = invoices.filter((i) => i.status === "pending");
+  const pendingAmount = pending.reduce((s, i) => s + i.amount, 0);
+  const overdue = pending.filter((i) => i.dueDate < now);
+  const approvedThisMonth = invoices.filter(
+    (i) => i.status === "approved" && i.completedDate && i.completedDate.getMonth() === now.getMonth() && i.completedDate.getFullYear() === now.getFullYear()
+  );
+  const approvedThisMonthAmount = approvedThisMonth.reduce((s, i) => s + i.amount, 0);
+  const rejected = invoices.filter((i) => i.status === "rejected");
+
+  const attention = [...pending]
+    .sort((a, b) => {
+      const aOver = a.dueDate < now;
+      const bOver = b.dueDate < now;
+      if (aOver !== bOver) return aOver ? -1 : 1;
+      return a.dueDate - b.dueDate;
+    })
+    .slice(0, 5);
+
+  const filteredInvoices = invoices.filter((i) => filter === "all" || i.status === filter);
+
+  const monthlyTrend = [];
+  for (let m = 5; m >= 0; m--) {
+    const monthDate = new Date();
+    monthDate.setDate(1);
+    monthDate.setMonth(monthDate.getMonth() - m);
+    const label = monthDate.toLocaleString("en-US", { month: "short" });
+    const monthInvoices = invoices.filter(
+      (i) => i.status === "approved" && i.completedDate && i.completedDate.getMonth() === monthDate.getMonth() && i.completedDate.getFullYear() === monthDate.getFullYear()
+    );
+    monthlyTrend.push({ month: label, spend: monthInvoices.reduce((s, i) => s + i.amount, 0), count: monthInvoices.length });
+  }
+
+  const deptTotals = {};
+  invoices.forEach((i) => {
+    deptTotals[i.paymentType] = (deptTotals[i.paymentType] || 0) + i.amount;
+  });
+  const deptData = Object.entries(deptTotals)
+    .map(([paymentType, total]) => ({ paymentType, total }))
+    .sort((a, b) => b.total - a.total);
+
+  const vendorTotals = {};
+  invoices.forEach((i) => {
+    vendorTotals[i.vendor] = (vendorTotals[i.vendor] || 0) + i.amount;
+  });
+  const vendorData = Object.entries(vendorTotals)
+    .map(([vendor, total]) => ({ vendor, total }))
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 6);
+
+  const statusData = [
+    { name: "Pending", value: pending.length, color: COLORS.amber },
+    { name: "Approved", value: invoices.filter((i) => i.status === "approved").length, color: COLORS.emerald },
+    { name: "Rejected", value: rejected.length, color: COLORS.red },
+  ];
+
+  function agingBucket(inv) {
+    const diffDays = Math.floor((now - inv.dueDate) / 86400000);
+    if (diffDays < 0) return "Not Due";
+    if (diffDays <= 7) return "1-7 Days";
+    if (diffDays <= 30) return "8-30 Days";
+    return "30+ Days";
+  }
+  const bucketOrder = ["Not Due", "1-7 Days", "8-30 Days", "30+ Days"];
+  const agingMap = {};
+  bucketOrder.forEach((b) => (agingMap[b] = { bucket: b, count: 0, amount: 0 }));
+  pending.forEach((inv) => {
+    const b = agingBucket(inv);
+    agingMap[b].count += 1;
+    agingMap[b].amount += inv.amount;
+  });
+  const agingData = bucketOrder.map((b) => agingMap[b]);
+
+  const approvedAll = invoices.filter((i) => i.status === "approved" && i.completedDate);
+  const avgCycleDays = approvedAll.length
+    ? Math.round(approvedAll.reduce((s, i) => s + (i.completedDate - i.invoiceDate) / 86400000, 0) / approvedAll.length)
+    : 0;
+
+  return (
+    <div className="min-h-screen bg-slate-100 font-sans">
+      <header className="bg-slate-900 text-slate-50">
+        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between flex-wrap gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 bg-slate-50 text-slate-900 rounded-sm flex items-center justify-center">
+              <Landmark size={20} />
+            </div>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <p className="text-xs uppercase tracking-widest text-slate-400">AP Automation</p>
+                <span className="relative flex h-1.5 w-1.5 ml-1">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                </span>
+                <span className="text-xs font-bold uppercase tracking-wide text-emerald-400">Live</span>
+              </div>
+              <h1 className="font-serif text-lg font-bold leading-tight">LedgerRoute</h1>
+            </div>
+          </div>
+          <div className="hidden md:flex items-center">
+            <LiveClock />
+          </div>
+          <nav className="flex items-center gap-1">
+            <button onClick={() => setTab("dashboard")} className={`px-4 py-2 text-sm font-semibold rounded-sm ${tab === "dashboard" ? "bg-slate-50 text-slate-900" : "text-slate-300 hover:text-white"}`}>
+              Dashboard
+            </button>
+            <button onClick={() => setTab("pipeline")} className={`px-4 py-2 text-sm font-semibold rounded-sm ${tab === "pipeline" ? "bg-slate-50 text-slate-900" : "text-slate-300 hover:text-white"}`}>
+              Pipeline
+            </button>
+            <button onClick={() => setTab("invoices")} className={`px-4 py-2 text-sm font-semibold rounded-sm ${tab === "invoices" ? "bg-slate-50 text-slate-900" : "text-slate-300 hover:text-white"}`}>
+              Invoices
+            </button>
+          </nav>
+          <button onClick={() => setShowAdd(true)} className="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-900 text-sm font-bold px-4 py-2 rounded-sm">
+            <Plus size={16} /> New Invoice
+          </button>
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto px-6 py-8">
+        {tab === "dashboard" && (
+          <>
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
+              <StatCard label="Pending Approval" value={formatCurrency(pendingAmount)} sub={`${pending.length} invoice${pending.length !== 1 ? "s" : ""}`} accent="border-l-amber-500" icon={Clock} />
+              <StatCard label="Overdue" value={overdue.length} sub="awaiting action" accent="border-l-red-600" icon={AlertTriangle} />
+              <StatCard
+                label="Approved This Month"
+                value={formatCurrency(approvedThisMonthAmount)}
+                sub={`${approvedThisMonth.length} invoice${approvedThisMonth.length !== 1 ? "s" : ""}`}
+                accent="border-l-emerald-600"
+                icon={CheckCircle2}
+              />
+              <StatCard label="Rejected" value={rejected.length} sub="returned to submitter" accent="border-l-slate-400" icon={XCircle} />
+              <StatCard label="Avg. Cycle Time" value={`${avgCycleDays}d`} sub="invoice date to final approval" accent="border-l-slate-700" icon={TrendingUp} />
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
+              <div className="lg:col-span-2 bg-white border border-slate-200 rounded-sm shadow-sm p-5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-4">Approved Spend, Last 6 Months</p>
+                <div className="h-64">
+                  <LineChartSimple data={monthlyTrend} xKey="month" yKey="spend" color={COLORS.slate} height={256} formatY={formatCurrency} />
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-sm shadow-sm p-5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-4">Invoice Status Mix</p>
+                <StatusMixBar data={statusData} />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+              <div className="bg-white border border-slate-200 rounded-sm shadow-sm p-5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-4">Spend by Payment Type</p>
+                <div className="h-64">
+                  <BarChartSimple data={deptData} xKey="paymentType" yKey="total" horizontal height={256} colorFn={() => COLORS.slate} formatY={formatCurrency} />
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-sm shadow-sm p-5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-4">Top Vendors by Spend</p>
+                <div className="h-64">
+                  <BarChartSimple data={vendorData} xKey="vendor" yKey="total" horizontal height={256} colorFn={() => COLORS.amber} formatY={formatCurrency} />
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
+              <div className="bg-white border border-slate-200 rounded-sm shadow-sm p-5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-4">Aging of Pending Invoices</p>
+                <div className="h-56">
+                  <BarChartSimple
+                    data={agingData}
+                    xKey="bucket"
+                    yKey="count"
+                    height={224}
+                    formatY={(v) => `${v} invoices`}
+                    colorFn={(d) => (d.bucket === "Not Due" ? COLORS.emerald : d.bucket === "1-7 Days" ? COLORS.amber : COLORS.red)}
+                  />
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-sm shadow-sm">
+                <div className="px-5 py-4 border-b border-slate-200">
+                  <h2 className="font-serif font-bold text-slate-900">Needs Your Attention</h2>
+                  <p className="text-xs text-slate-500 mt-0.5">Invoices awaiting approval, overdue items first</p>
+                </div>
+                {attention.length === 0 ? (
+                  <p className="px-5 py-8 text-center text-sm text-slate-400">Nothing waiting on approval. Ledger's clear.</p>
+                ) : (
+                  <div className="max-h-80 overflow-y-auto">
+                    {attention.map((inv) => {
+                      const isOverdue = inv.dueDate < now;
+                      return (
+                        <div key={inv.id} onClick={() => setSelectedId(inv.id)} className="flex items-center justify-between px-5 py-3 border-b last:border-b-0 border-slate-100 hover:bg-slate-50 cursor-pointer">
+                          <div className="flex items-center gap-3">
+                            {isOverdue && <AlertTriangle size={16} className="text-red-600" />}
+                            <div>
+                              <p className="text-sm font-semibold text-slate-800">{inv.vendor}</p>
+                              <p className="text-xs text-slate-500 font-mono">
+                                {inv.invoiceNumber} · {inv.paymentType}
+                              </p>
+                            </div>
+                          </div>
+                          <p className="font-mono font-semibold text-slate-800 text-sm">{formatCurrency(inv.amount, inv.currency)}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-sm shadow-sm">
+                <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+                  <h2 className="font-serif font-bold text-slate-900">Live Activity</h2>
+                  <span className="flex items-center gap-1.5 text-xs text-emerald-600 font-semibold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    Streaming
+                  </span>
+                </div>
+                {activityLog.length === 0 ? (
+                  <p className="px-5 py-8 text-center text-sm text-slate-400">Waiting for the first event…</p>
+                ) : (
+                  <div className="max-h-80 overflow-y-auto">
+                    {activityLog.map((entry) => (
+                      <div key={entry.id} className="flex gap-2 px-5 py-3 border-b last:border-b-0 border-slate-100">
+                        <span
+                          className={`mt-1 w-1.5 h-1.5 rounded-full flex-shrink-0 ${
+                            entry.type === "approved" ? "bg-emerald-500" : entry.type === "rejected" ? "bg-red-500" : "bg-slate-400"
+                          }`}
+                        />
+                        <div>
+                          <p className="text-sm text-slate-700 leading-snug">{entry.message}</p>
+                          <p className="text-xs text-slate-400 font-mono mt-0.5">{entry.timestamp.toLocaleTimeString("en-US")}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+
+        {tab === "pipeline" && (
+          <>
+            <div className="mb-4">
+              <h2 className="font-serif font-bold text-slate-900 text-lg">Approval Pipeline</h2>
+              <p className="text-xs text-slate-500 mt-0.5">Upload → Dept Manager → Finance Director → Controller → CFO → Approved</p>
+            </div>
+            <div className="flex gap-3 overflow-x-auto pb-2">
+              {[
+                { title: "1 · Awaiting Dept Manager", accent: "border-t-slate-700", match: (i) => i.status === "pending" && i.currentStep === 0, sort: (a, b) => a.dueDate - b.dueDate },
+                { title: "2 · Awaiting Finance Director", accent: "border-t-slate-700", match: (i) => i.status === "pending" && i.currentStep === 1, sort: (a, b) => a.dueDate - b.dueDate },
+                { title: "3 · Awaiting Controller", accent: "border-t-slate-700", match: (i) => i.status === "pending" && i.currentStep === 2, sort: (a, b) => a.dueDate - b.dueDate },
+                { title: "4 · Awaiting CFO (Final)", accent: "border-t-amber-500", match: (i) => i.status === "pending" && i.currentStep === 3, sort: (a, b) => a.dueDate - b.dueDate },
+                { title: "5 · Approved", accent: "border-t-emerald-600", match: (i) => i.status === "approved", sort: (a, b) => (b.completedDate || 0) - (a.completedDate || 0) },
+                { title: "Rejected", accent: "border-t-red-600", match: (i) => i.status === "rejected", sort: (a, b) => (b.chain[b.currentStep]?.date || 0) - (a.chain[a.currentStep]?.date || 0) },
+              ].map((col) => {
+                const items = invoices.filter(col.match).sort(col.sort);
+                const visible = items.slice(0, 8);
+                return (
+                  <div key={col.title} className={`bg-slate-50 border border-slate-200 border-t-4 ${col.accent} rounded-sm w-64 flex-shrink-0`}>
+                    <div className="px-3 py-3 border-b border-slate-200 flex items-center justify-between">
+                      <p className="text-xs font-semibold text-slate-700">{col.title}</p>
+                      <span className="text-xs font-mono bg-white border border-slate-300 rounded-sm px-1.5 py-0.5 text-slate-600">{items.length}</span>
+                    </div>
+                    <div className="p-2 max-h-96 overflow-y-auto">
+                      {visible.length === 0 ? (
+                        <p className="text-xs text-slate-400 text-center py-6">Empty</p>
+                      ) : (
+                        visible.map((inv) => <PipelineCard key={inv.id} invoice={inv} now={now} onClick={() => setSelectedId(inv.id)} />)
+                      )}
+                      {items.length > visible.length && <p className="text-xs text-slate-400 text-center py-1">+{items.length - visible.length} more</p>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {tab === "invoices" && (
+          <>
+            <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
+              <div className="flex gap-2">
+                {["all", "pending", "approved", "rejected"].map((f) => (
+                  <button
+                    key={f}
+                    onClick={() => setFilter(f)}
+                    className={`px-3 py-1.5 text-xs font-semibold uppercase tracking-wide rounded-sm border ${
+                      filter === f ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-300 hover:border-slate-400"
+                    }`}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-slate-500">Every invoice routes through Dept Manager → Finance Director → Controller → CFO</p>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-sm shadow-sm overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-900 text-slate-200">
+                  <tr className="text-left text-xs uppercase tracking-wide">
+                    <th className="px-4 py-3 font-semibold">Invoice</th>
+                    <th className="px-4 py-3 font-semibold">Vendor</th>
+                    <th className="px-4 py-3 font-semibold">Payment Type</th>
+                    <th className="px-4 py-3 font-semibold">Amount</th>
+                    <th className="px-4 py-3 font-semibold">Due</th>
+                    <th className="px-4 py-3 font-semibold">Status</th>
+                    <th className="px-4 py-3 font-semibold">Current Step</th>
+                    <th className="px-4 py-3"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredInvoices.map((inv) => {
+                    const isOverdue = inv.status === "pending" && inv.dueDate < now;
+                    return (
+                      <tr key={inv.id} onClick={() => setSelectedId(inv.id)} className="border-b border-slate-100 hover:bg-slate-50 cursor-pointer">
+                        <td className="px-4 py-3 font-mono text-slate-700">{inv.invoiceNumber}</td>
+                        <td className="px-4 py-3 font-semibold text-slate-800">{inv.vendor}</td>
+                        <td className="px-4 py-3 text-slate-600">{inv.paymentType}</td>
+                        <td className="px-4 py-3 font-mono text-slate-800">{formatCurrency(inv.amount, inv.currency)}</td>
+                        <td className={`px-4 py-3 ${isOverdue ? "text-red-700 font-semibold" : "text-slate-600"}`}>{formatDate(inv.dueDate)}</td>
+                        <td className="px-4 py-3">
+                          <StampBadge status={inv.status} />
+                        </td>
+                        <td className="px-4 py-3 text-slate-600">{inv.status === "pending" ? inv.chain[inv.currentStep].role : "—"}</td>
+                        <td className="px-4 py-3">
+                          <ChevronRight size={16} className="text-slate-400" />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {filteredInvoices.length === 0 && <p className="px-5 py-8 text-center text-sm text-slate-400">No invoices in this view.</p>}
+            </div>
+          </>
+        )}
+      </main>
+
+      {selected && <InvoiceDetailModal invoice={selected} onClose={() => setSelectedId(null)} onApprove={approveStep} onReject={rejectStep} />}
+      {showAdd && <AddInvoiceModal onClose={() => setShowAdd(false)} onSubmit={addInvoice} />}
+      <Toast message={toast} />
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
